@@ -30,7 +30,11 @@ export class TranscriptParser {
 
     const firstUserMessage = userMessages[0];
     const firstPrompt = this.extractPromptText(firstUserMessage);
-    const sessionSlug = firstUserMessage?.slug || "unknown-session";
+    // Slug is only attached to the first user message that Claude Code
+    // auto-named — which is not always userMessages[0] (earlier messages
+    // may be tool/env injections with no slug). Scan for the first one.
+    const sessionSlug =
+      userMessages.find((m) => m.slug)?.slug || "unknown-session";
 
     // Calculate duration
     const timestamps = messages
