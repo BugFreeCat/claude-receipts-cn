@@ -10,9 +10,11 @@ import { ReceiptGenerator } from "../core/receipt-generator.js";
 import { HtmlRenderer } from "../core/html-renderer.js";
 import { ThermalPrinterRenderer } from "../core/thermal-printer.js";
 import { ConfigManager } from "../core/config-manager.js";
+import { SummaryGenerator } from "../core/summary-generator.js";
 import { LocationDetector } from "../utils/location.js";
 import type { SessionEndHookData } from "../types/session-hook.js";
 import type { ReceiptData } from "../core/receipt-generator.js";
+import type { SessionSummary } from "../core/summary-generator.js";
 
 const execAsync = promisify(exec);
 
@@ -23,6 +25,9 @@ export interface GenerateOptions {
   output?: string[];
   location?: string;
   printer?: string;
+  summaryModel?: string;
+  // commander sets `summary: false` when the user passes `--no-summary`
+  summary?: boolean;
 }
 
 export class GenerateCommand {
@@ -32,6 +37,7 @@ export class GenerateCommand {
   private htmlRenderer = new HtmlRenderer();
   private thermalPrinter = new ThermalPrinterRenderer();
   private configManager = new ConfigManager();
+  private summaryGenerator = new SummaryGenerator();
   private locationDetector = new LocationDetector();
 
   async execute(options: GenerateOptions): Promise<void> {
@@ -106,6 +112,27 @@ export class GenerateCommand {
       const location =
         options.location || (await this.locationDetector.getLocation(config));
 
+      // Ask Claude for a two-paragraph summary. Best-effort: any failure
+      // (missing CLI, timeout, bad format) returns null and the receipt
+      // just renders without the summary block.
+      //
+      // Model selection precedence: --summary-model flag > config > default.
+      // --no-summary (commander sets options.summary=false) skips entirely.
+      let summary: SessionSummary | null = null;
+      const summaryEnabled =
+        options.summary !== false && config.summary?.enabled !== false;
+      if (summaryEnabled) {
+        spinner.text = "Summarizing session...";
+        const model =
+          options.summaryModel ||
+          config.summary?.model ||
+          "claude-sonnet-4-6";
+        summary = await this.summaryGenerator.generate(
+          transcriptData.summaryInput,
+          model,
+        );
+      }
+
       // Generate receipt data
       spinner.text = "Generating receipt...";
       const receiptData = {
@@ -113,6 +140,7 @@ export class GenerateCommand {
         transcriptData,
         location,
         config,
+        summary,
       };
 
       const receipt = this.receiptGenerator.generateReceipt(receiptData);

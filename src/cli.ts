@@ -35,6 +35,14 @@ program
     "-p, --printer <interface>",
     'Printer: "usb" (auto-detect), "usb:VID:PID", "tcp://host:port", or CUPS name',
   )
+  .option(
+    "-m, --summary-model <name>",
+    "Model for the two-paragraph session summary: 'haiku', 'sonnet', 'opus', or a full model ID (overrides config)",
+  )
+  .option(
+    "--no-summary",
+    "Skip the session summary for this run",
+  )
   .action(async (options) => {
     const command = new GenerateCommand();
     await command.execute(options);
@@ -56,6 +64,7 @@ program
 program
   .command("setup")
   .description("Setup automatic receipt generation via SessionEnd hook")
+  .option("-y, --yes", "Skip all prompts and install with defaults (HTML output, auto-detect location)")
   .option("--uninstall", "Remove the SessionEnd hook")
   .action(async (options) => {
     const command = new SetupCommand();

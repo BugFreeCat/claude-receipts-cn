@@ -1,6 +1,7 @@
 import type { CcusageSession } from "../types/ccusage.js";
 import type { ParsedTranscript } from "../types/transcript.js";
 import type { ReceiptConfig } from "../types/config.js";
+import type { SessionSummary } from "./summary-generator.js";
 import {
   formatCurrency,
   formatNumber,
@@ -14,6 +15,7 @@ export interface ReceiptData {
   transcriptData: ParsedTranscript;
   location: string;
   config: ReceiptConfig;
+  summary?: SessionSummary | null;
 }
 
 export class ReceiptGenerator {

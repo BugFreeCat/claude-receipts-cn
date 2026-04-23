@@ -1,5 +1,6 @@
 import chalk from "chalk";
 import { ConfigManager } from "../core/config-manager.js";
+import { resolveSummaryModel } from "../core/summary-generator.js";
 import type { ReceiptConfig } from "../types/config.js";
 
 export interface ConfigOptions {
@@ -57,6 +58,14 @@ export class ConfigCommand {
     this.printConfigItem("Location", config.location || "(auto-detect)");
     this.printConfigItem("Timezone", config.timezone || "(system default)");
     this.printConfigItem("Printer", config.printer || "(not set)");
+    this.printConfigItem(
+      "Summary enabled",
+      config.summary?.enabled === false ? "no" : "yes",
+    );
+    this.printConfigItem(
+      "Summary model",
+      resolveSummaryModel(config.summary?.model || "claude-sonnet-4-6"),
+    );
 
     console.log("");
   }
@@ -72,21 +81,53 @@ export class ConfigCommand {
       throw new Error("Invalid format. Use: --set key=value");
     }
 
-    const trimmedKey = key.trim() as keyof ReceiptConfig;
+    const trimmedKey = key.trim();
 
-    // Validate key
-    const validKeys: (keyof ReceiptConfig)[] = ["location", "timezone", "printer"];
+    // Nested summary.* keys
+    if (trimmedKey === "summary.model") {
+      const config = await this.configManager.loadConfig();
+      const stored = value.trim();
+      config.summary = {
+        enabled: config.summary?.enabled ?? true,
+        model: stored,
+      };
+      await this.configManager.saveConfig(config);
+      console.log(
+        chalk.green(
+          `✓ Updated summary.model = ${stored} (resolves to ${resolveSummaryModel(stored)})`,
+        ),
+      );
+      return;
+    }
 
-    if (!validKeys.includes(trimmedKey)) {
+    if (trimmedKey === "summary.enabled") {
+      const enabled = ["true", "1", "yes", "on"].includes(value.toLowerCase());
+      const config = await this.configManager.loadConfig();
+      config.summary = {
+        enabled,
+        model: config.summary?.model ?? "claude-sonnet-4-6",
+      };
+      await this.configManager.saveConfig(config);
+      console.log(chalk.green(`✓ Updated summary.enabled = ${enabled}`));
+      return;
+    }
+
+    // Flat top-level keys
+    const flatKey = trimmedKey as keyof ReceiptConfig;
+    const validKeys: (keyof ReceiptConfig)[] = [
+      "location",
+      "timezone",
+      "printer",
+    ];
+
+    if (!validKeys.includes(flatKey)) {
       throw new Error(
-        `Invalid config key: ${trimmedKey}. Valid keys: ${validKeys.join(", ")}`,
+        `Invalid config key: ${trimmedKey}. Valid keys: ${validKeys.join(", ")}, summary.model, summary.enabled`,
       );
     }
 
-    // Update config
-    await this.configManager.updateConfig(trimmedKey, value);
-
-    console.log(chalk.green(`✓ Updated ${trimmedKey} = ${value}`));
+    await this.configManager.updateConfig(flatKey, value);
+    console.log(chalk.green(`✓ Updated ${flatKey} = ${value}`));
   }
 
   /**

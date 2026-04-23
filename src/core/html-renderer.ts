@@ -176,10 +176,28 @@ export class HtmlRenderer {
     }
 
     .summary {
-      background: #fff;
-      padding: 15px;
-      margin: 15px 0;
-      border-left: 4px solid #333;
+      margin: 20px 0 0 0;
+      padding: 15px 0 0 0;
+      border-top: 1px dashed #999;
+      color: #333;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .summary-para {
+      margin: 0 0 10px 0;
+      font-style: italic;
+    }
+
+    .summary-para:last-child {
+      margin-bottom: 0;
+    }
+
+    .summary-label {
+      font-weight: bold;
+      font-style: normal;
+      margin-right: 6px;
+      color: #000;
     }
 
     .line-item {
@@ -431,6 +449,8 @@ export class HtmlRenderer {
         </div>
       </div>
 
+      ${this.renderSummary(data)}
+
       <div class="footer">
         <div>CASHIER: ${this.getMainModel(data)}</div>
         <div class="footer-message">Thank you for building!</div>
@@ -569,6 +589,19 @@ ${JSON.stringify(shareableData, null, 2)}
   </script>
 </body>
 </html>`;
+  }
+
+  /**
+   * Render the optional two-paragraph session summary block.
+   * Returns an empty string when no summary was produced, so the receipt
+   * layout stays unchanged in the fallback path.
+   */
+  private renderSummary(data: ReceiptData): string {
+    if (!data.summary) return "";
+    return `<div class="summary">
+        <p class="summary-para"><span class="summary-label">用户要求</span>${this.escapeHtml(data.summary.request)}</p>
+        <p class="summary-para"><span class="summary-label">最终结果</span>${this.escapeHtml(data.summary.outcome)}</p>
+      </div>`;
   }
 
   /**

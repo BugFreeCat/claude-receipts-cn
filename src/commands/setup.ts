@@ -22,6 +22,7 @@ interface ClaudeSettings {
 
 export interface SetupOptions {
   uninstall?: boolean;
+  yes?: boolean;
 }
 
 export class SetupCommand {
@@ -40,7 +41,7 @@ export class SetupCommand {
       if (options.uninstall) {
         await this.uninstall();
       } else {
-        await this.install();
+        await this.install(options.yes === true);
       }
     } catch (error) {
       if (error instanceof Error) {
@@ -53,47 +54,72 @@ export class SetupCommand {
   }
 
   /**
-   * Install the SessionEnd hook
+   * Install the SessionEnd hook.
+   *
+   * @param skipPrompts When true (via `--yes`), don't ask any interactive
+   *   questions — install with defaults (auto-detect location, HTML output).
+   *   The user can tweak everything afterwards with `config --set`.
    */
-  private async install(): Promise<void> {
-    // Prompt user for configuration
-    const answers = await prompts([
-      {
-        type: "text",
-        name: "location",
-        message: "Default location (leave blank to auto-detect):",
-        initial: "",
-      },
-      {
-        type: "multiselect",
-        name: "outputs",
-        message: "Output formats for the SessionEnd hook:",
-        choices: [
-          { title: "HTML (opens in browser)", value: "html", selected: true },
-          { title: "Thermal printer", value: "printer" },
-        ],
-        hint: "- Space to select, Enter to confirm",
-        instructions: false,
-      },
-    ]);
+  private async install(skipPrompts: boolean): Promise<void> {
+    let locationAnswer: string | undefined;
+    let outputs: string[];
 
-    // User cancelled
-    if (answers.location === undefined || answers.outputs === undefined) {
-      console.log(chalk.yellow("\nSetup cancelled"));
-      return;
+    if (skipPrompts) {
+      locationAnswer = undefined;
+      outputs = ["html"];
+      console.log(
+        chalk.gray(
+          "Using defaults (auto-detect location, HTML output). Run `config --show` to customize.\n",
+        ),
+      );
+    } else {
+      const answers = await prompts([
+        {
+          type: "text",
+          name: "location",
+          message: "Default location (leave blank to auto-detect):",
+          initial: "",
+        },
+        {
+          type: "multiselect",
+          name: "outputs",
+          message: "Output formats for the SessionEnd hook:",
+          choices: [
+            { title: "HTML (opens in browser)", value: "html", selected: true },
+            { title: "Thermal printer", value: "printer" },
+          ],
+          hint: "- Space to select, Enter to confirm",
+          instructions: false,
+        },
+      ]);
+
+      // User cancelled (hit Ctrl-C on a prompt)
+      if (answers.location === undefined || answers.outputs === undefined) {
+        console.log(chalk.yellow("\nSetup cancelled"));
+        return;
+      }
+
+      locationAnswer = answers.location || undefined;
+      outputs = answers.outputs.length > 0 ? answers.outputs : ["html"];
     }
-
-    const outputs: string[] =
-      answers.outputs.length > 0 ? answers.outputs : ["html"];
 
     const spinner = ora("Setting up hook...").start();
 
     try {
-      // Create config
+      // Merge into existing config so we don't wipe user-set preferences
+      // like `summary.model`, `timezone`, or `printer`.
+      // Location semantics:
+      //   - Interactive mode: user was explicitly asked — their answer wins
+      //     (blank = intentional "auto-detect", so clear it).
+      //   - `--yes` mode: no prompt shown — leave existing location alone.
+      const existing = await this.configManager.loadConfig();
       const config: ReceiptConfig = {
+        ...existing,
         version: "1.0.0",
-        location: answers.location || undefined,
       };
+      if (!skipPrompts) {
+        config.location = locationAnswer;
+      }
 
       await this.configManager.saveConfig(config);
       spinner.text = "Config saved...";

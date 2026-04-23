@@ -24,6 +24,15 @@ export interface TranscriptMessage {
   };
 }
 
+// One message in the condensed input we hand to the summary LLM.
+// Only contains role, timestamp, and plain text — tool results and
+// environment injections are filtered out upstream.
+export interface SummaryInputMessage {
+  role: "user" | "assistant";
+  timestamp: string;
+  text: string;
+}
+
 export interface ParsedTranscript {
   sessionSlug: string;
   firstPrompt: string;
@@ -32,4 +41,5 @@ export interface ParsedTranscript {
   userMessageCount: number;
   assistantMessageCount: number;
   totalMessages: number;
+  summaryInput: SummaryInputMessage[];
 }
