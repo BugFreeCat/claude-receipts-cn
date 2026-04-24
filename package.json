@@ -6,12 +6,12 @@
   "author": "Chris Hutchinson <github.com/chrishutchinson>",
   "repository": {
     "type": "git",
-    "url": "https://github.com/chrishutchinson/claude-receipts.git"
+    "url": "https://github.com/BugFreeCat/claude-receipts.git"
   },
   "bugs": {
-    "url": "https://github.com/chrishutchinson/claude-receipts/issues"
+    "url": "https://github.com/BugFreeCat/claude-receipts/issues"
   },
-  "homepage": "https://github.com/chrishutchinson/claude-receipts#readme",
+  "homepage": "https://github.com/BugFreeCat/claude-receipts#readme",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -26,6 +26,7 @@
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
+    "prepare": "npm run build",
     "prepublishOnly": "npm run build",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
