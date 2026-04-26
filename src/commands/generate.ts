@@ -2,7 +2,8 @@ import { stdin } from "process";
 import chalk from "chalk";
 import boxen from "boxen";
 import ora from "ora";
-import { exec } from "child_process";
+import { exec, spawn } from "child_process";
+import { openSync } from "fs";
 import { promisify } from "util";
 import { DataFetcher } from "../core/data-fetcher.js";
 import { TranscriptParser } from "../core/transcript-parser.js";
@@ -41,6 +42,18 @@ export class GenerateCommand {
   private locationDetector = new LocationDetector();
 
   async execute(options: GenerateOptions): Promise<void> {
+    // When invoked as a SessionEnd hook, Claude Code waits for our
+    // process to exit before letting the user's terminal proceed and
+    // enforces a relatively short timeout. Our summary call to
+    // `claude -p` can take 15-45 seconds, well past that. So the
+    // first thing we do in hook context is consume stdin, re-spawn
+    // ourselves detached, and exit — the detached child then takes
+    // its time to render the receipt and open the browser without
+    // being killed when the parent goes away.
+    if (await this.detachAndExitIfHook()) {
+      return;
+    }
+
     const spinner = ora("Generating receipt...").start();
 
     try {
@@ -257,6 +270,82 @@ export class GenerateCommand {
    */
   private outputToConsole(receipt: string): void {
     this.displayToConsole(receipt);
+  }
+
+  /**
+   * If we're running as a SessionEnd hook (stdin piped, not yet detached),
+   * read stdin, re-spawn ourselves as a detached background process with
+   * the same input piped through, and resolve true so the caller exits.
+   *
+   * Returns false in all other cases (manual invocation, already-detached
+   * child, or anything that would suggest we should run normally).
+   *
+   * Why we need this: Claude Code's hook mechanism waits for the spawned
+   * process to exit and enforces a timeout. Our summary call (`claude -p`)
+   * easily exceeds it. Detaching keeps the parent's wait fast while the
+   * actual work continues in the background.
+   */
+  private async detachAndExitIfHook(): Promise<boolean> {
+    if (process.env.CLAUDE_RECEIPTS_DETACHED === "1") return false;
+    if (stdin.isTTY) return false;
+
+    const data = await this.consumeStdinRaw();
+    if (!data) return false;
+
+    // Open the log file once and pass the FD to the child as its stdout
+    // and stderr. Using an inherited FD (rather than a shell-level `>>`
+    // redirect) survives the parent exiting.
+    let logFd: number | null = null;
+    try {
+      logFd = openSync("/tmp/claude-receipts-hook.log", "a");
+    } catch {
+      // Logging is best-effort. If we can't open the log file (read-only
+      // /tmp, permissions, etc.) we still want the receipt to render.
+    }
+
+    try {
+      const child = spawn(process.execPath, process.argv.slice(1), {
+        detached: true,
+        stdio: ["pipe", logFd ?? "ignore", logFd ?? "ignore"],
+        env: { ...process.env, CLAUDE_RECEIPTS_DETACHED: "1" },
+      });
+      // child.stdin is non-null because we passed "pipe" for stdio[0],
+      // but the TS type is conservative. Guard anyway.
+      if (child.stdin) {
+        child.stdin.write(data);
+        child.stdin.end();
+      }
+      child.unref();
+      return true;
+    } catch {
+      // If spawning fails, fall through and let the parent run inline —
+      // it will probably get killed before finishing, but at least we
+      // tried.
+      return false;
+    }
+  }
+
+  /**
+   * Read all of stdin into a single string. Used in hook context to
+   * forward the SessionEnd JSON to the detached child.
+   */
+  private consumeStdinRaw(): Promise<string> {
+    return new Promise((resolve) => {
+      let data = "";
+      const finish = () => {
+        clearTimeout(timer);
+        resolve(data);
+      };
+      const timer = setTimeout(finish, 500); // safety: don't hang forever
+
+      stdin.setEncoding("utf-8");
+      stdin.on("data", (chunk) => {
+        data += chunk;
+      });
+      stdin.on("end", finish);
+      stdin.on("error", finish);
+      stdin.resume();
+    });
   }
 
   /**
