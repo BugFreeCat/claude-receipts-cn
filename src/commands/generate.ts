@@ -42,6 +42,19 @@ export class GenerateCommand {
   private locationDetector = new LocationDetector();
 
   async execute(options: GenerateOptions): Promise<void> {
+    // Recursion guard. When we generate a summary for a receipt, we
+    // shell out to `claude -p`. That spawned `claude` is itself a
+    // Claude Code session, and its SessionEnd will fire the user's
+    // hook on exit — which calls `generate` again, opens another
+    // browser tab for an "unknown-session" receipt of our own
+    // summary call, and so on. SummaryGenerator sets this env var
+    // when invoking `claude -p`; the value propagates to the spawned
+    // `claude`'s env and from there to anything Claude Code spawns
+    // (including this command, when invoked from the hook).
+    if (process.env.CLAUDE_RECEIPTS_INTERNAL === "1") {
+      return;
+    }
+
     // When invoked as a SessionEnd hook, Claude Code waits for our
     // process to exit before letting the user's terminal proceed and
     // enforces a relatively short timeout. Our summary call to

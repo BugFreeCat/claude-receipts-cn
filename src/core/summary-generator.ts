@@ -41,7 +41,20 @@ export class SummaryGenerator {
       const { stdout } = await execa(
         "claude",
         ["-p", prompt, "--model", resolvedModel],
-        { timeout: SUMMARY_TIMEOUT_MS },
+        {
+          timeout: SUMMARY_TIMEOUT_MS,
+          // Mark this child (and anything it spawns transitively) as
+          // an internal claude-receipts call. The SessionEnd hook on
+          // `claude -p`'s exit would otherwise re-enter `generate`,
+          // generate ANOTHER receipt for this throwaway summary
+          // session, and pop a second browser tab. The
+          // `generate` command checks this env var at startup and
+          // silently exits when set.
+          env: {
+            ...process.env,
+            CLAUDE_RECEIPTS_INTERNAL: "1",
+          },
+        },
       );
       return this.parseResponse(stdout);
     } catch {
