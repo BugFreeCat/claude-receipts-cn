@@ -1,4 +1,6 @@
 import { execa } from "execa";
+import { existsSync, readdirSync, statSync } from "fs";
+import { join } from "path";
 import type {
   CcusageResponse,
   CcusageSession,
@@ -212,5 +214,79 @@ export class DataFetcher {
   async getMostRecentSessionId(): Promise<string> {
     const sessionData = await this.fetchSessionData();
     return sessionData.sessionId;
+  }
+
+  /**
+   * Find the most recently active session by scanning ~/.claude/projects/
+   * for the JSONL with the latest mtime. This is the source of truth for
+   * "most recent" — much more reliable than `ccusage session --breakdown`,
+   * which silently drops every session whose cwd ccusage classifies as
+   * "Unknown Project" (sub-project paths, worktrees, etc.) and so often
+   * misses the user's actual most recent activity.
+   *
+   * Returns null if ~/.claude/projects/ doesn't exist or contains no
+   * JSONL files, in which case the caller should fall back to the
+   * ccusage-based discovery.
+   */
+  findMostRecentTranscript(): { uuid: string; transcriptPath: string; projectPath: string } | null {
+    const home = process.env.HOME || process.env.USERPROFILE || "";
+    if (!home) return null;
+
+    const projectsDir = join(home, ".claude", "projects");
+    if (!existsSync(projectsDir)) return null;
+
+    let bestMtime = 0;
+    let bestPath = "";
+    let bestProject = "";
+    let bestUuid = "";
+
+    let projects: string[];
+    try {
+      projects = readdirSync(projectsDir);
+    } catch {
+      return null;
+    }
+
+    for (const project of projects) {
+      const projectDir = join(projectsDir, project);
+      let stat;
+      try {
+        stat = statSync(projectDir);
+      } catch {
+        continue;
+      }
+      if (!stat.isDirectory()) continue;
+
+      let entries: string[];
+      try {
+        entries = readdirSync(projectDir);
+      } catch {
+        continue;
+      }
+
+      for (const entry of entries) {
+        if (!entry.endsWith(".jsonl")) continue;
+        const fullPath = join(projectDir, entry);
+        let fstat;
+        try {
+          fstat = statSync(fullPath);
+        } catch {
+          continue;
+        }
+        if (fstat.mtimeMs > bestMtime) {
+          bestMtime = fstat.mtimeMs;
+          bestPath = fullPath;
+          bestProject = project;
+          bestUuid = entry.replace(/\.jsonl$/, "");
+        }
+      }
+    }
+
+    if (!bestUuid) return null;
+    return {
+      uuid: bestUuid,
+      transcriptPath: bestPath,
+      projectPath: `${bestProject}/${bestUuid}`,
+    };
   }
 }

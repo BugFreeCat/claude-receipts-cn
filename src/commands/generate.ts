@@ -81,8 +81,24 @@ export class GenerateCommand {
           // for accurate totals (avoids sub-session slice issue with --breakdown)
           sessionData =
             await this.dataFetcher.fetchSessionById(actualSessionId);
+        } else if (!options.session) {
+          // Manual `claude-rcpt` with no --session: ignore ccusage's
+          // breakdown filter and pick the truly most-recently-modified
+          // transcript across ~/.claude/projects/. This avoids the
+          // common surprise where ccusage drops "Unknown Project"
+          // sessions and we end up showing a receipt from a totally
+          // different project.
+          const recent = this.dataFetcher.findMostRecentTranscript();
+          if (recent) {
+            actualSessionId = recent.uuid;
+            transcriptPath = recent.transcriptPath;
+            sessionData = await this.dataFetcher.fetchSessionById(recent.uuid);
+          } else {
+            sessionData = await this.dataFetcher.fetchSessionData(undefined);
+          }
         } else {
-          // Manual mode — discover session by prefix/name, then fetch accurate data
+          // Manual mode with explicit --session: discover by prefix/name,
+          // then fetch accurate data.
           sessionData =
             await this.dataFetcher.fetchSessionData(options.session);
         }
@@ -94,6 +110,21 @@ export class GenerateCommand {
           return;
         }
         throw err;
+      }
+
+      // Guard against rendering an "empty" receipt (totalCost=0, no
+      // models). This happens when the selected session is too new or
+      // too short for ccusage to have processed it. Silent skip in
+      // hook mode, clear error in manual mode.
+      const hasData =
+        sessionData.totalCost > 0 ||
+        (sessionData.modelBreakdowns?.length ?? 0) > 0;
+      if (!hasData) {
+        spinner.stop();
+        if (stdinData) return;
+        throw new Error(
+          `Session ${actualSessionId ?? sessionData.sessionId} has no usage data yet (ccusage may not have indexed it). Try again in a moment, or pass --session <uuid> to pick a different session.`,
+        );
       }
 
       // Determine transcript path if not from hook
@@ -160,10 +191,18 @@ export class GenerateCommand {
 
       spinner.succeed("Receipt generated!");
 
-      // Determine if we should output to console and/or file
+      // Determine output formats. The receipt is a visual artifact
+      // first and a token-stat dump second, so manual `claude-rcpt`
+      // should produce the HTML (and open it) by default — falling
+      // through to console-only made the tool feel half-broken when
+      // the user expected a "real" receipt. Hook mode stays
+      // HTML-only because the parent terminal is gone by the time
+      // the receipt is ready.
       const isFromHook = !!stdinData;
       const outputFormats = [
-        ...new Set(options.output || (isFromHook ? ["html"] : ["console"])),
+        ...new Set(
+          options.output || (isFromHook ? ["html"] : ["html", "console"]),
+        ),
       ] as OutputFormat[];
 
       const errors: Array<{ format: OutputFormat; error: Error }> = [];
@@ -258,11 +297,12 @@ export class GenerateCommand {
     const html = this.htmlRenderer.generateHtml(receiptData, receipt);
     await this.saveHtmlFile(html, fullPath);
 
-    if (isFromHook) {
-      await this.openInBrowser(fullPath);
-    } else {
-      console.log(chalk.cyan("\nTip: Open in browser to view!"));
-    }
+    // Always try to open the receipt in the user's browser when HTML
+    // is one of the outputs, regardless of whether we're running from
+    // a hook or invoked manually. `openInBrowser` already swallows
+    // failures (no display, headless server, missing `open`/`xdg-open`),
+    // so this is purely additive — it never breaks a working flow.
+    await this.openInBrowser(fullPath);
   }
 
   /**

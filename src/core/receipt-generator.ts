@@ -128,6 +128,21 @@ export class ReceiptGenerator {
     lines.push(SEPARATOR);
     lines.push("");
 
+    // Optional summary block (matches the HTML rendering position:
+    // between TOTAL and the footer). Wrapped to receipt width with a
+    // CJK-aware counter so the text doesn't blow out the box on
+    // typical East-Asian-character summaries.
+    if (data.summary) {
+      lines.push(LIGHT_SEPARATOR);
+      lines.push("用户要求:");
+      lines.push(this.wrapCjkAware(data.summary.request, 35));
+      lines.push("");
+      lines.push("最终结果:");
+      lines.push(this.wrapCjkAware(data.summary.outcome, 35));
+      lines.push(LIGHT_SEPARATOR);
+      lines.push("");
+    }
+
     // Footer
     lines.push(`CASHIER: ${this.getMainModel(data.sessionData)}`);
     lines.push("");
@@ -175,6 +190,31 @@ export class ReceiptGenerator {
   private centerText(text: string, width: number): string {
     const padding = Math.max(0, Math.floor((width - text.length) / 2));
     return " ".repeat(padding) + text;
+  }
+
+  /**
+   * Wrap text to a given character-cell width, counting CJK
+   * characters as 2 cells (the typical monospace rendering width).
+   * Used for the summary block where pure word-based wrapping
+   * doesn't apply because Chinese has no spaces.
+   */
+  private wrapCjkAware(text: string, width: number): string {
+    if (!text) return "";
+    const lines: string[] = [];
+    let cur = "";
+    let cells = 0;
+    for (const ch of text) {
+      const w = /[　-〿一-鿿＀-￯]/.test(ch) ? 2 : 1;
+      if (cells + w > width && cur) {
+        lines.push(cur);
+        cur = "";
+        cells = 0;
+      }
+      cur += ch;
+      cells += w;
+    }
+    if (cur) lines.push(cur);
+    return lines.join("\n");
   }
 
   /**
