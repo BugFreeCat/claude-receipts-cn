@@ -289,8 +289,20 @@ export class GenerateCommand {
     if (process.env.CLAUDE_RECEIPTS_DETACHED === "1") return false;
     if (stdin.isTTY) return false;
 
+    // Read stdin first: only actually-piped data confirms this is a
+    // hook invocation. A non-TTY shell with no piped input (e.g. CI,
+    // a headless `node bin/... generate --session X`) should fall
+    // through to normal manual-mode handling.
     const data = await this.consumeStdinRaw();
     if (!data) return false;
+
+    // Master switch: if auto-receipts are disabled in config, the
+    // hook still fires but we exit silently. Manual `generate` (which
+    // didn't reach this point) still works.
+    const config = await this.configManager.loadConfig();
+    if (config.auto?.enabled === false) {
+      return true;
+    }
 
     // Open the log file once and pass the FD to the child as its stdout
     // and stderr. Using an inherited FD (rather than a shell-level `>>`

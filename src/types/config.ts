@@ -7,12 +7,22 @@ export interface SummaryConfig {
   model: string;
 }
 
+// Master switch for auto-generated receipts on SessionEnd.
+// When `enabled: false`, the hook still fires but the command exits
+// silently — useful when the user wants to keep the hook installed but
+// only generate receipts for sessions they care about (manually via
+// `claude-receipts generate`).
+export interface AutoConfig {
+  enabled: boolean;
+}
+
 export interface ReceiptConfig {
   version: string;
   location?: string;
   timezone?: string;
   printer?: string;
   summary?: SummaryConfig;
+  auto?: AutoConfig;
 }
 
 export const DEFAULT_CONFIG: ReceiptConfig = {
@@ -20,5 +30,8 @@ export const DEFAULT_CONFIG: ReceiptConfig = {
   summary: {
     enabled: true,
     model: "claude-sonnet-4-6",
+  },
+  auto: {
+    enabled: true,
   },
 };

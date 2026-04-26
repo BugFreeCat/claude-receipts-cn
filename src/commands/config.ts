@@ -59,6 +59,10 @@ export class ConfigCommand {
     this.printConfigItem("Timezone", config.timezone || "(system default)");
     this.printConfigItem("Printer", config.printer || "(not set)");
     this.printConfigItem(
+      "Auto receipts",
+      config.auto?.enabled === false ? "DISABLED (hook still fires but skips)" : "enabled",
+    );
+    this.printConfigItem(
       "Summary enabled",
       config.summary?.enabled === false ? "no" : "yes",
     );
@@ -112,6 +116,18 @@ export class ConfigCommand {
       return;
     }
 
+    if (trimmedKey === "auto.enabled") {
+      const enabled = ["true", "1", "yes", "on"].includes(value.toLowerCase());
+      const config = await this.configManager.loadConfig();
+      config.auto = { enabled };
+      await this.configManager.saveConfig(config);
+      const hint = enabled
+        ? "(receipts will auto-generate on session end)"
+        : "(hook still fires but skips; run `generate` manually for receipts)";
+      console.log(chalk.green(`✓ Updated auto.enabled = ${enabled} ${hint}`));
+      return;
+    }
+
     // Flat top-level keys
     const flatKey = trimmedKey as keyof ReceiptConfig;
     const validKeys: (keyof ReceiptConfig)[] = [
@@ -122,7 +138,7 @@ export class ConfigCommand {
 
     if (!validKeys.includes(flatKey)) {
       throw new Error(
-        `Invalid config key: ${trimmedKey}. Valid keys: ${validKeys.join(", ")}, summary.model, summary.enabled`,
+        `Invalid config key: ${trimmedKey}. Valid keys: ${validKeys.join(", ")}, summary.model, summary.enabled, auto.enabled`,
       );
     }
 
