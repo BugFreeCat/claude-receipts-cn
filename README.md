@@ -106,12 +106,23 @@ claude-rcpt config --show                      # 查看当前状态
 **关闭后** hook 还是会触发（settings.json 里那行不变），但 generate 一进入 hook 上下文就直接退出，不调 ccusage、不调 `claude -p`、不弹浏览器。**不影响**手动调用：
 
 ```bash
-# 任何时候都可以手动给某次 session 补一张小票
-claude-rcpt generate --session <uuid前缀> --output html
+# 不指定 session：优先打"当前目录所属项目"里最近活跃的会话的小票
+#（cd 到哪个项目跑就拿哪个项目的）
+claude-rcpt
 
-# 不指定 session 就找 ccusage 列表里第一个有效 session
-claude-rcpt generate --output html
+# 任何时候都可以手动给某次 session 补一张小票
+claude-rcpt generate --session <uuid前缀>
 ```
+
+### 手动模式选 session 的优先级
+
+`claude-rcpt`（不带 `--session`）按下面顺序选会话，**和 cwd 强相关**，避免"在项目 A 跑却拿到了项目 B 的小票"那种坑：
+
+1. **当前 cwd 对应项目目录里最近修改的 transcript**。Claude Code 给每个项目（按 cwd 编码）建一个目录在 `~/.claude/projects/<encoded-cwd>/`，本工具会优先扫这个目录。
+2. **找不到则全局扫** `~/.claude/projects/**/*.jsonl` 取 mtime 最大的。
+3. **再不行**才 fallback 到 ccusage 的 breakdown 列表。
+
+并发跑了多个 Claude Code 会话时，第 1 步保证你**不会被另一个项目的会话抢走**。如果想强制选某个特定会话，用 `--session <uuid前缀>`。
 
 ### 摘要模型 / 摘要开关
 
@@ -126,7 +137,7 @@ claude-rcpt generate --no-summary                  # 这一次不要摘要
 ### 典型工作流
 
 - **想忘掉它的存在**：`setup --yes` 之后什么都不用做。
-- **只想手动用**：`auto.enabled=false`，需要时 `claude-rcpt generate --session <prefix>`。
+- **只想手动用**：`auto.enabled=false`，需要时 `cd` 到项目目录跑 `claude-rcpt` 就行（自动选当前项目最近的会话）。
 - **临时屏蔽几次会话**（比如做敏感事不想发 prompt 到 API）：`auto.enabled=false` → 干完事 → `auto.enabled=true`。
 
 ## 与 upstream 的同步策略
