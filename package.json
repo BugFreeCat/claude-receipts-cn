@@ -6,12 +6,12 @@
   "author": "Chris Hutchinson <github.com/chrishutchinson>",
   "repository": {
     "type": "git",
-    "url": "https://github.com/BugFreeCat/claude-receipts.git"
+    "url": "https://github.com/BugFreeCat/claude-receipts-cn.git"
   },
   "bugs": {
-    "url": "https://github.com/BugFreeCat/claude-receipts/issues"
+    "url": "https://github.com/BugFreeCat/claude-receipts-cn/issues"
   },
-  "homepage": "https://github.com/BugFreeCat/claude-receipts#readme",
+  "homepage": "https://github.com/BugFreeCat/claude-receipts-cn#readme",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

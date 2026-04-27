@@ -55,19 +55,19 @@ npx claude-receipts setup --yes
 ## 安装
 
 ```bash
-npx github:BugFreeCat/claude-receipts setup --yes
+npx github:BugFreeCat/claude-receipts-cn setup --yes
 ```
 
 一行。npx 会从 GitHub 拉本仓库 → 自动 build → 装 SessionEnd hook 到 `~/.claude/settings.json`。完成后每次正常退出 Claude Code 会话，约 20-30 秒后浏览器自动弹出带中文摘要的小票。
 
-写入的 hook 命令也是 `npx github:BugFreeCat/claude-receipts generate --output html` —— **没有任何本地路径硬编码**，跨机器 / 重装都能直接用。
+写入的 hook 命令也是 `npx github:BugFreeCat/claude-receipts-cn generate --output html` —— **没有任何本地路径硬编码**，跨机器 / 重装都能直接用。
 
 要求 **Node ≥ 22**。如果系统默认是更老版本，先 `nvm install 22 && nvm alias default 22`。
 
 ### 卸载
 
 ```bash
-npx github:BugFreeCat/claude-receipts setup --uninstall
+npx github:BugFreeCat/claude-receipts-cn setup --uninstall
 rm -f ~/.claude-receipts.config.json    # 可选：删配置
 rm -rf ~/.claude-receipts/projects/     # 可选：删历史小票
 ```
@@ -75,7 +75,7 @@ rm -rf ~/.claude-receipts/projects/     # 可选：删历史小票
 ### 推荐：在 `~/.zshrc` 加个别名
 
 ```bash
-alias claude-rcpt="npx github:BugFreeCat/claude-receipts"
+alias claude-rcpt="npx github:BugFreeCat/claude-receipts-cn"
 ```
 
 之后 `claude-rcpt config --show`、`claude-rcpt generate --session xxx` 都更顺手。下面所有示例命令都假设这个别名已生效。
@@ -83,7 +83,7 @@ alias claude-rcpt="npx github:BugFreeCat/claude-receipts"
 ### 想给本 fork 提 PR / 本地折腾代码
 
 ```bash
-git clone https://github.com/BugFreeCat/claude-receipts.git
+git clone https://github.com/BugFreeCat/claude-receipts-cn.git
 cd claude-receipts
 npm install         # prepare 脚本会自动 build
 node bin/claude-receipts.js setup --yes
