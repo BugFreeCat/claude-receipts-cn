@@ -217,12 +217,73 @@ export class DataFetcher {
   }
 
   /**
-   * Find the most recently active session by scanning ~/.claude/projects/
-   * for the JSONL with the latest mtime. This is the source of truth for
-   * "most recent" — much more reliable than `ccusage session --breakdown`,
-   * which silently drops every session whose cwd ccusage classifies as
-   * "Unknown Project" (sub-project paths, worktrees, etc.) and so often
-   * misses the user's actual most recent activity.
+   * Find the most recently active session in the project directory
+   * that corresponds to a specific working directory. Claude Code
+   * encodes project paths by replacing every `/` in the absolute cwd
+   * with `-` (e.g. `/Users/x/Mine` → `-Users-x-Mine`).
+   *
+   * This is what manual `claude-rcpt` should prefer: when the user
+   * runs the command from inside a project, they almost always mean
+   * "give me the receipt for the session in THIS project", not
+   * "whatever transcript happened to have the latest mtime across
+   * the whole machine" (which can easily be a different concurrent
+   * Claude Code session in another project).
+   *
+   * Returns null if the cwd has no project directory or no JSONL
+   * files in it; caller falls back to the global scan.
+   */
+  findMostRecentTranscriptForCwd(
+    cwd: string,
+  ): { uuid: string; transcriptPath: string; projectPath: string } | null {
+    const home = process.env.HOME || process.env.USERPROFILE || "";
+    if (!home) return null;
+
+    const projectName = cwd.replace(/\//g, "-");
+    const projectDir = join(home, ".claude", "projects", projectName);
+    if (!existsSync(projectDir)) return null;
+
+    let bestMtime = 0;
+    let bestPath = "";
+    let bestUuid = "";
+
+    let entries: string[];
+    try {
+      entries = readdirSync(projectDir);
+    } catch {
+      return null;
+    }
+
+    for (const entry of entries) {
+      if (!entry.endsWith(".jsonl")) continue;
+      const fullPath = join(projectDir, entry);
+      let fstat;
+      try {
+        fstat = statSync(fullPath);
+      } catch {
+        continue;
+      }
+      if (fstat.mtimeMs > bestMtime) {
+        bestMtime = fstat.mtimeMs;
+        bestPath = fullPath;
+        bestUuid = entry.replace(/\.jsonl$/, "");
+      }
+    }
+
+    if (!bestUuid) return null;
+    return {
+      uuid: bestUuid,
+      transcriptPath: bestPath,
+      projectPath: `${projectName}/${bestUuid}`,
+    };
+  }
+
+  /**
+   * Find the most recently active session by scanning every project
+   * directory under ~/.claude/projects/ for the JSONL with the latest
+   * mtime — the global fallback when the caller's cwd doesn't map to
+   * a known project. Much more reliable than `ccusage session
+   * --breakdown`, which silently drops every session whose cwd
+   * ccusage classifies as "Unknown Project".
    *
    * Returns null if ~/.claude/projects/ doesn't exist or contains no
    * JSONL files, in which case the caller should fall back to the

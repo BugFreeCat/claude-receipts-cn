@@ -95,13 +95,22 @@ export class GenerateCommand {
           sessionData =
             await this.dataFetcher.fetchSessionById(actualSessionId);
         } else if (!options.session) {
-          // Manual `claude-rcpt` with no --session: ignore ccusage's
-          // breakdown filter and pick the truly most-recently-modified
-          // transcript across ~/.claude/projects/. This avoids the
-          // common surprise where ccusage drops "Unknown Project"
-          // sessions and we end up showing a receipt from a totally
-          // different project.
-          const recent = this.dataFetcher.findMostRecentTranscript();
+          // Manual `claude-rcpt` with no --session. Resolution order:
+          //   1. Most-recent transcript in the project directory that
+          //      matches the *current cwd* — what the user almost
+          //      always means when they invoke us in a project. With
+          //      multiple concurrent Claude Code sessions across
+          //      projects, plain "global most-recent mtime" can pick
+          //      a totally unrelated session that just happened to
+          //      receive a message moments before this command.
+          //   2. Global most-recent across all projects (sshed into a
+          //      box, project dir doesn't exist yet, etc.).
+          //   3. ccusage breakdown discovery (final fallback, drops
+          //      "Unknown Project" sessions but at least reports
+          //      something useful).
+          const recent =
+            this.dataFetcher.findMostRecentTranscriptForCwd(process.cwd()) ||
+            this.dataFetcher.findMostRecentTranscript();
           if (recent) {
             actualSessionId = recent.uuid;
             transcriptPath = recent.transcriptPath;
